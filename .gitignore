@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+appsettings.Local.json
+secrets.json
+*.pfx
+*.pubxml
+publish/

@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\AracParcaci.AI\AracParcaci.AI.csproj" />
+    <ProjectReference Include="..\AracParcaci.Services\AracParcaci.Services.csproj" />
+    <ProjectReference Include="..\AracParcaci.Data\AracParcaci.Data.csproj" />
+    <ProjectReference Include="..\AracParcaci.Interfaces\AracParcaci.Interfaces.csproj" />
+    <ProjectReference Include="..\AracParcaci.Entities\AracParcaci.Entities.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DevExpress.Win" Version="25.2.12" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <Target Name="YerelAyarKopyala" AfterTargets="Build" Condition="Exists('appsettings.Local.json')">
+    <Copy SourceFiles="appsettings.Local.json" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
