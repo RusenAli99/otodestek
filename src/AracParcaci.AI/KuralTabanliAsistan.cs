@@ -49,7 +49,12 @@ public static class KuralTabanliAsistan
                 adaylar.Add((parca, skor, not));
         }
 
+        var parcaTokenleri = ParcaTokenleri(tokenler, katalog);
+        var modelTokenleri = AracTokenleri(tokenler, katalog, model: true);
+        var markaTokenleri = AracTokenleri(tokenler, katalog, model: false);
+
         var secilen = adaylar
+            .Where(aday => ParcaAdiUyar(aday.Parca, parcaTokenleri) && AracUyar(aday.Parca, modelTokenleri, markaTokenleri))
             .OrderByDescending(a => a.Skor)
             .ThenByDescending(a => a.Parca.StokAdedi)
             .Take(6)
@@ -161,6 +166,57 @@ public static class KuralTabanliAsistan
 
         metin.AppendLine("Acil gruptakiler satışta stoğu keser. Tedarikçi kartından alış hareketi açarak hem stok hem cari borç güncellenir.");
         return metin.ToString().TrimEnd();
+    }
+
+    private static List<string> ParcaTokenleri(IReadOnlyList<string> tokenler, IReadOnlyList<Parca> katalog)
+    {
+        return tokenler.Where(token =>
+            !AracAlani(katalog, token)
+            && katalog.Any(parca => Gecer(Sadelestir(parca.Ad), token))).ToList();
+    }
+
+    private static List<string> AracTokenleri(IReadOnlyList<string> tokenler, IReadOnlyList<Parca> katalog, bool model)
+    {
+        return tokenler.Where(token => katalog.Any(parca => parca.Uyumlar.Any(uyum =>
+        {
+            if (uyum.AracModel is null)
+                return false;
+            var alan = model ? uyum.AracModel.ModelAdi : uyum.AracModel.Marka?.Ad;
+            return Gecer(Sadelestir(alan), token);
+        }))).ToList();
+    }
+
+    private static bool AracAlani(IReadOnlyList<Parca> katalog, string token)
+    {
+        return katalog.Any(parca => parca.Uyumlar.Any(uyum => uyum.AracModel != null && (
+            Gecer(Sadelestir(uyum.AracModel.Marka?.Ad), token)
+            || Gecer(Sadelestir(uyum.AracModel.ModelAdi), token)
+            || Gecer(Sadelestir(uyum.AracModel.MotorKodu), token))));
+    }
+
+    private static bool ParcaAdiUyar(Parca parca, IReadOnlyList<string> parcaTokenleri)
+    {
+        if (parcaTokenleri.Count == 0)
+            return true;
+
+        var ad = Sadelestir(parca.Ad);
+        return parcaTokenleri.All(token => Gecer(ad, token));
+    }
+
+    private static bool AracUyar(Parca parca, IReadOnlyList<string> modelTokenleri, IReadOnlyList<string> markaTokenleri)
+    {
+        if (modelTokenleri.Count == 0 && markaTokenleri.Count == 0)
+            return true;
+
+        return parca.Uyumlar.Any(uyum =>
+        {
+            if (uyum.AracModel is null)
+                return false;
+            if (modelTokenleri.Count > 0)
+                return modelTokenleri.Any(token => Gecer(Sadelestir(uyum.AracModel.ModelAdi), token));
+
+            return markaTokenleri.Any(token => Gecer(Sadelestir(uyum.AracModel.Marka?.Ad), token));
+        });
     }
 
     private static (int Skor, string Not) Puanla(Parca parca, IReadOnlyList<string> tokenler, IReadOnlyList<int> yillar)

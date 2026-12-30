@@ -12,7 +12,8 @@ namespace AracParcaci.AI;
 public class YapayZekaAsistani : IYapayZekaAsistani
 {
     private const decimal TeklifIskontosu = 10m;
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(25) };
+    private const string OllamaAdresi = "http://127.0.0.1:11434";
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(120) };
 
     private readonly IDbContextFactory<AppDbContext> _fabrika;
     private readonly IConfiguration _yapilandirma;
@@ -150,21 +151,36 @@ public class YapayZekaAsistani : IYapayZekaAsistani
         var mod = "Fallback";
         var yanit = kuralMetni;
         string? uyari = null;
-        var (anahtar, ucnokta, model) = ApiAyarlari();
+        var ayar = await AyarlariCozAsync(iptal);
 
-        if (string.IsNullOrWhiteSpace(anahtar) || string.IsNullOrWhiteSpace(ucnokta))
+        if (!ayar.Kullanilabilir)
         {
-            uyari = null;
+            uyari = ayar.Uyari;
         }
         else
         {
             try
             {
-                var apiYaniti = await ServistenIsteAsync(ucnokta, anahtar, model, gorev, kuralMetni, iptal);
-                if (!string.IsNullOrWhiteSpace(apiYaniti))
+                var apiYaniti = ayar.Ollama
+                    ? await OllamaIsteAsync(ayar.Ucnokta, ayar.Model, soru, gorev, kuralMetni, iptal)
+                    : await BulutIsteAsync(ayar.Ucnokta, ayar.Anahtar, ayar.Model, soru, gorev, kuralMetni, iptal);
+                if (!string.IsNullOrWhiteSpace(apiYaniti) && IstemiTekrarliyor(apiYaniti))
+                {
+                    uyari = "Model istemi tekrarladı, mağaza listesi korundu.";
+                }
+                else if (!string.IsNullOrWhiteSpace(apiYaniti) && EksikYanit(kuralMetni, apiYaniti))
+                {
+                    uyari = "Model yanıtı stok bilgisini eksik bıraktı, mağaza listesi korundu.";
+                }
+                else if (!string.IsNullOrWhiteSpace(apiYaniti) && KayitlarlaUyumlu(kuralMetni, apiYaniti))
                 {
                     yanit = apiYaniti.Trim();
-                    mod = "Api";
+                    mod = ayar.Ollama ? "Ollama" : "Api";
+                    uyari = ayar.Ollama ? ayar.Model : null;
+                }
+                else if (!string.IsNullOrWhiteSpace(apiYaniti))
+                {
+                    uyari = "Model yanıtı mağaza kayıtlarıyla uyuşmadı, liste korundu.";
                 }
                 else
                 {
@@ -173,7 +189,7 @@ public class YapayZekaAsistani : IYapayZekaAsistani
             }
             catch (Exception ex)
             {
-                uyari = Temizle(ex.Message, anahtar);
+                uyari = Temizle(ex.Message, ayar.Anahtar);
             }
         }
 
@@ -181,7 +197,7 @@ public class YapayZekaAsistani : IYapayZekaAsistani
         return new AiSonuc { Basarili = true, Mod = mod, Yanit = yanit, Uyari = uyari };
     }
 
-    private (string Anahtar, string Ucnokta, string Model) ApiAyarlari()
+    private async Task<AiAyar> AyarlariCozAsync(CancellationToken iptal)
     {
         var anahtar = IlkDolu(
             Environment.GetEnvironmentVariable("ARACPARCACI_AI_API_KEY"),
@@ -191,12 +207,91 @@ public class YapayZekaAsistani : IYapayZekaAsistani
             _yapilandirma["Ai:Endpoint"]);
         var model = IlkDolu(
             Environment.GetEnvironmentVariable("ARACPARCACI_AI_MODEL"),
-            _yapilandirma["Ai:Model"],
-            "gpt-4o-mini");
-        return (anahtar, ucnokta, model);
+            _yapilandirma["Ai:Model"]);
+        var saglayici = IlkDolu(
+            Environment.GetEnvironmentVariable("ARACPARCACI_AI_PROVIDER"),
+            _yapilandirma["Ai:Saglayici"]);
+
+        var bulut = !string.IsNullOrWhiteSpace(anahtar)
+            && !string.IsNullOrWhiteSpace(ucnokta)
+            && !OllamaMi(ucnokta)
+            && !saglayici.Equals("Ollama", StringComparison.OrdinalIgnoreCase);
+
+        if (bulut)
+        {
+            return new AiAyar(true, false, anahtar, ucnokta, IlkDolu(model, "gpt-4o-mini"), null);
+        }
+
+        var ollamaUc = OllamaMi(ucnokta) ? ucnokta : OllamaAdresi;
+        try
+        {
+            var modeller = await OllamaModelleriAsync(ollamaUc, iptal);
+            if (modeller.Count == 0)
+                return new AiAyar(false, true, string.Empty, ollamaUc, string.Empty, "Ollama açık ama yüklü model yok.");
+
+            return new AiAyar(true, true, string.Empty, ollamaUc, ModelSec(model, modeller), null);
+        }
+        catch (Exception ex)
+        {
+            return new AiAyar(false, true, string.Empty, ollamaUc, string.Empty, "Ollama'ya bağlanılamadı. " + Temizle(ex.Message, string.Empty));
+        }
     }
 
-    private static async Task<string?> ServistenIsteAsync(string ucnokta, string anahtar, string model, string gorev, string veri, CancellationToken iptal)
+    private static async Task<List<string>> OllamaModelleriAsync(string ucnokta, CancellationToken iptal)
+    {
+        using var yanit = await Http.GetAsync(KokAdres(ucnokta) + "/api/tags", iptal);
+        var govde = await yanit.Content.ReadAsStringAsync(iptal);
+        if (!yanit.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Ollama {(int)yanit.StatusCode} döndürdü.");
+
+        using var belge = JsonDocument.Parse(govde);
+        if (!belge.RootElement.TryGetProperty("models", out var modeller))
+            return new List<string>();
+
+        return modeller.EnumerateArray()
+            .Select(m => m.TryGetProperty("name", out var ad) ? ad.GetString() : null)
+            .Where(ad => !string.IsNullOrWhiteSpace(ad))
+            .Select(ad => ad!)
+            .ToList();
+    }
+
+    private static string ModelSec(string istenen, List<string> modeller)
+    {
+        if (!string.IsNullOrWhiteSpace(istenen) && !BulutModeliMi(istenen))
+        {
+            var eslesen = modeller.FirstOrDefault(m =>
+                m.Equals(istenen, StringComparison.OrdinalIgnoreCase)
+                || m.StartsWith(istenen + ":", StringComparison.OrdinalIgnoreCase));
+            if (eslesen != null)
+                return eslesen;
+        }
+
+        return modeller.FirstOrDefault(m => m.StartsWith("llama3:", StringComparison.OrdinalIgnoreCase) || m.Equals("llama3", StringComparison.OrdinalIgnoreCase))
+            ?? modeller.FirstOrDefault(m => m.StartsWith("llama3.2", StringComparison.OrdinalIgnoreCase))
+            ?? modeller[0];
+    }
+
+    private static async Task<string?> OllamaIsteAsync(string ucnokta, string model, string soru, string gorev, string veri, CancellationToken iptal)
+    {
+        using var istek = new HttpRequestMessage(HttpMethod.Post, KokAdres(ucnokta) + "/api/chat");
+        istek.Content = JsonContent.Create(new
+        {
+            model,
+            stream = false,
+            options = new { temperature = 0.1 },
+            messages = Mesajlar(soru, gorev, veri)
+        });
+
+        using var yanit = await Http.SendAsync(istek, iptal);
+        var govde = await yanit.Content.ReadAsStringAsync(iptal);
+        if (!yanit.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Ollama {(int)yanit.StatusCode} döndürdü.");
+
+        using var belge = JsonDocument.Parse(govde);
+        return belge.RootElement.GetProperty("message").GetProperty("content").GetString();
+    }
+
+    private static async Task<string?> BulutIsteAsync(string ucnokta, string anahtar, string model, string soru, string gorev, string veri, CancellationToken iptal)
     {
         using var istek = new HttpRequestMessage(HttpMethod.Post, UcuHazirla(ucnokta));
         istek.Headers.Authorization = new AuthenticationHeaderValue("Bearer", anahtar);
@@ -204,11 +299,7 @@ public class YapayZekaAsistani : IYapayZekaAsistani
         {
             model,
             temperature = 0.2,
-            messages = new object[]
-            {
-                new { role = "system", content = "Sen bir otomotiv yedek parça tezgah asistanısın. Kısa ve net Türkçe yaz. Verilen rakamların dışına çıkma." },
-                new { role = "user", content = gorev + "\n\nMağaza verisi:\n" + veri }
-            }
+            messages = Mesajlar(soru, gorev, veri)
         });
 
         using var yanit = await Http.SendAsync(istek, iptal);
@@ -219,6 +310,61 @@ public class YapayZekaAsistani : IYapayZekaAsistani
         using var belge = JsonDocument.Parse(govde);
         return belge.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
     }
+
+    private static object[] Mesajlar(string soru, string gorev, string veri) =>
+    [
+        new { role = "system", content = "Sen bir otomotiv yedek parça tezgah asistanısın. Kısa ve net Türkçe yaz. Yalnızca mağaza listesindeki parçaları kullan. Her parça için kod, stok, fiyat ve garantiyi yaz. Listede olmayan parça ekleme. Soru sorma. Verilen başlıkları kopyalama; müşteriye kendi cümlenle cevap ver." },
+        new { role = "user", content = gorev + "\n\nMüşteri sorusu:\n" + soru + "\n\nMağaza verisi:\n" + veri + "\n\nYanıtında Müşteri sorusu veya Mağaza verisi yazma. Her parçanın stok adedini yaz." }
+    ];
+
+    private static bool EksikYanit(string kuralMetni, string yanit) =>
+        kuralMetni.Contains("Stok:", StringComparison.OrdinalIgnoreCase)
+        && !yanit.Contains("stok", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IstemiTekrarliyor(string yanit) =>
+        yanit.Contains("Müşteri sorusu", StringComparison.OrdinalIgnoreCase)
+        || yanit.Contains("Mağaza verisi", StringComparison.OrdinalIgnoreCase);
+
+    private static bool KayitlarlaUyumlu(string kuralMetni, string yanit)
+    {
+        var kayitKodlari = System.Text.RegularExpressions.Regex.Matches(kuralMetni, @"\b[A-Z]{2,}-[A-Z0-9-]+\b")
+            .Select(m => m.Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (kayitKodlari.Count == 0)
+            return true;
+
+        var yanitKodlari = System.Text.RegularExpressions.Regex.Matches(yanit, @"\b[A-Z]{2,}-[A-Z0-9-]+\b")
+            .Select(m => m.Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (yanitKodlari.Count == 0)
+            return false;
+        if (yanitKodlari.Any(kod => !kayitKodlari.Contains(kod, StringComparer.OrdinalIgnoreCase)))
+            return false;
+
+        return yanitKodlari.Contains(kayitKodlari[0], StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool OllamaMi(string ucnokta) =>
+        ucnokta.Contains("11434", StringComparison.OrdinalIgnoreCase)
+        || ucnokta.Contains("ollama", StringComparison.OrdinalIgnoreCase);
+
+    private static bool BulutModeliMi(string model) =>
+        model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase)
+        || model.Contains("openai", StringComparison.OrdinalIgnoreCase);
+
+    private static string KokAdres(string ucnokta)
+    {
+        var adres = string.IsNullOrWhiteSpace(ucnokta) ? OllamaAdresi : ucnokta.Trim().TrimEnd('/');
+        if (adres.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+            adres = adres[..^3];
+        if (adres.EndsWith("/api", StringComparison.OrdinalIgnoreCase))
+            adres = adres[..^4];
+        return adres.TrimEnd('/');
+    }
+
+    private sealed record AiAyar(bool Kullanilabilir, bool Ollama, string Anahtar, string Ucnokta, string Model, string? Uyari);
 
     private void Kaydet(string tip, string soru, string yanit, bool basarili, string mod)
     {
