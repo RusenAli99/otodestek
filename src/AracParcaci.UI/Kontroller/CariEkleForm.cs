@@ -7,6 +7,7 @@ namespace AracParcaci.UI.Kontroller;
 public class CariEkleForm : XtraForm
 {
     private readonly ICariServisi _servis;
+    private readonly int _cariId;
     private readonly LookUpEdit _tip = new();
     private readonly TextEdit _unvan = new();
     private readonly TextEdit _telefon = new();
@@ -16,10 +17,11 @@ public class CariEkleForm : XtraForm
     private readonly TextEdit _ek2 = new();
     private readonly SpinEdit _vade = new();
 
-    public CariEkleForm(ICariServisi servis)
+    public CariEkleForm(ICariServisi servis, int cariId = 0)
     {
         _servis = servis;
-        Text = "Yeni cari";
+        _cariId = cariId;
+        Text = cariId > 0 ? "Cari düzenle" : "Yeni cari";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -74,6 +76,39 @@ public class CariEkleForm : XtraForm
         _tip.EditValue = "Musteri";
         Controls.Add(duzen);
         Controls.Add(alt);
+        if (_cariId > 0)
+        {
+            try
+            {
+                Yukle();
+            }
+            catch (Exception ex)
+            {
+                Yardimcilar.Mesaj.Hata(this, ex);
+                Shown += (_, _) => Close();
+            }
+        }
+    }
+
+    private void Yukle()
+    {
+        var detay = _servis.DetayGetir(_cariId)
+            ?? throw new AracParcaci.Entities.DomainException("Cari bulunamadı.");
+        _tip.EditValue = detay.CariTipi;
+        _tip.Enabled = false;
+        _unvan.Text = detay.Unvan;
+        _telefon.Text = detay.Telefon ?? string.Empty;
+        _eposta.Text = detay.Eposta ?? string.Empty;
+        _adres.Text = detay.Adres ?? string.Empty;
+        _ek1.Text = detay.CariTipi switch
+        {
+            "UstaServis" => detay.YetkiliKisi ?? string.Empty,
+            "Tedarikci" => detay.VergiDairesi ?? string.Empty,
+            _ => detay.TcVergiNo ?? string.Empty
+        };
+        _ek2.Text = detay.CariTipi == "UstaServis" ? detay.Uzmanlik ?? string.Empty : detay.MusteriSinifi ?? string.Empty;
+        if (detay.CariTipi == "Tedarikci")
+            _vade.Value = detay.VadeGunu;
     }
 
     private void Kaydet()
@@ -83,6 +118,7 @@ public class CariEkleForm : XtraForm
             var kod = _tip.EditValue as string ?? "Musteri";
             _servis.Kaydet(new CariKayitIstegi
             {
+                Id = _cariId,
                 CariTipi = kod,
                 Unvan = _unvan.Text,
                 Telefon = _telefon.Text,

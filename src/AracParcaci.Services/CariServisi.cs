@@ -32,44 +32,135 @@ public class CariServisi : HizmetTabani, ICariServisi
         });
     }
 
+    public CariDetay? DetayGetir(int id)
+    {
+        return Calistir(db =>
+        {
+            var cari = db.Cariler.AsNoTracking().FirstOrDefault(c => c.Id == id);
+            if (cari == null)
+                return null;
+
+            return new CariDetay
+            {
+                Id = cari.Id,
+                Kod = cari.Kod,
+                CariTipi = cari switch
+                {
+                    Musteri => "Musteri",
+                    UstaServis => "UstaServis",
+                    Tedarikci => "Tedarikci",
+                    _ => "Musteri"
+                },
+                Unvan = cari.Unvan,
+                Telefon = cari.Telefon,
+                Eposta = cari.Eposta,
+                Adres = cari.Adres,
+                TcVergiNo = cari is Musteri musteri ? musteri.TcVergiNo : null,
+                MusteriSinifi = cari is Musteri musteriSinif ? musteriSinif.MusteriSinifi : null,
+                YetkiliKisi = cari is UstaServis usta ? usta.YetkiliKisi : null,
+                Uzmanlik = cari is UstaServis ustaUzman ? ustaUzman.Uzmanlik : null,
+                VergiDairesi = cari is Tedarikci tedarikci ? tedarikci.VergiDairesi : null,
+                VadeGunu = cari is Tedarikci tedarikciVade ? tedarikciVade.VadeGunu : 0
+            };
+        });
+    }
+
     public void Kaydet(CariKayitIstegi istek)
     {
         Calistir(db =>
         {
-            Cari cari = istek.CariTipi switch
+            if (istek.Id > 0)
             {
-                "Musteri" => new Musteri
-                {
-                    TcVergiNo = BosIseNull(istek.TcVergiNo),
-                    MusteriSinifi = BosIseNull(istek.MusteriSinifi)
-                },
-                "UstaServis" => new UstaServis
-                {
-                    YetkiliKisi = BosIseNull(istek.YetkiliKisi),
-                    Uzmanlik = BosIseNull(istek.Uzmanlik)
-                },
-                "Tedarikci" => new Tedarikci
-                {
-                    VergiDairesi = BosIseNull(istek.VergiDairesi),
-                    VadeGunu = istek.VadeGunu
-                },
-                _ => throw new DomainException("Cari tipi müşteri, usta/servis veya tedarikçi olmalıdır.")
-            };
+                Guncelle(db, istek);
+                return;
+            }
 
-            var onek = istek.CariTipi switch
-            {
-                "Musteri" => "MUS",
-                "UstaServis" => "SRV",
-                _ => "TED"
-            };
-            cari.Kod = $"{onek}-{(db.Cariler.Count() + 1):0000}";
-            cari.Unvan = istek.Unvan;
-            cari.Telefon = istek.Telefon;
-            cari.Eposta = istek.Eposta;
-            cari.Adres = istek.Adres;
+            Cari cari = YeniCari(istek);
+            cari.Kod = SonrakiKod(db, istek.CariTipi);
+            AlanlariYaz(cari, istek);
             db.Cariler.Add(cari);
             db.SaveChanges();
         });
+    }
+
+    public void Sil(int id)
+    {
+        Calistir(db =>
+        {
+            var cari = db.Cariler.FirstOrDefault(c => c.Id == id)
+                ?? throw new DomainException("Cari bulunamadı.");
+            if (db.Islemler.Any(i => i.CariId == id))
+                throw new DomainException("Bu cariye bağlı alış, satış veya iade olduğu için silinemez.");
+
+            db.Cariler.Remove(cari);
+            db.SaveChanges();
+        });
+    }
+
+    private static void Guncelle(AppDbContext db, CariKayitIstegi istek)
+    {
+        var cari = db.Cariler.FirstOrDefault(c => c.Id == istek.Id)
+            ?? throw new DomainException("Cari bulunamadı.");
+        var mevcutTip = cari switch
+        {
+            Musteri => "Musteri",
+            UstaServis => "UstaServis",
+            Tedarikci => "Tedarikci",
+            _ => string.Empty
+        };
+        if (mevcutTip != istek.CariTipi)
+            throw new DomainException("Kayıtlı carinin tipi değiştirilemez.");
+
+        AlanlariYaz(cari, istek);
+        db.SaveChanges();
+    }
+
+    private static Cari YeniCari(CariKayitIstegi istek) => istek.CariTipi switch
+    {
+        "Musteri" => new Musteri(),
+        "UstaServis" => new UstaServis(),
+        "Tedarikci" => new Tedarikci(),
+        _ => throw new DomainException("Cari tipi müşteri, usta/servis veya tedarikçi olmalıdır.")
+    };
+
+    private static void AlanlariYaz(Cari cari, CariKayitIstegi istek)
+    {
+        cari.Unvan = istek.Unvan;
+        cari.Telefon = istek.Telefon;
+        cari.Eposta = istek.Eposta;
+        cari.Adres = istek.Adres;
+        switch (cari)
+        {
+            case Musteri musteri:
+                musteri.TcVergiNo = BosIseNull(istek.TcVergiNo);
+                musteri.MusteriSinifi = BosIseNull(istek.MusteriSinifi);
+                break;
+            case UstaServis usta:
+                usta.YetkiliKisi = BosIseNull(istek.YetkiliKisi);
+                usta.Uzmanlik = BosIseNull(istek.Uzmanlik);
+                break;
+            case Tedarikci tedarikci:
+                tedarikci.VergiDairesi = BosIseNull(istek.VergiDairesi);
+                tedarikci.VadeGunu = istek.VadeGunu;
+                break;
+        }
+    }
+
+    private static string SonrakiKod(AppDbContext db, string cariTipi)
+    {
+        var onek = cariTipi switch
+        {
+            "Musteri" => "MUS",
+            "UstaServis" => "SRV",
+            _ => "TED"
+        };
+        var sira = db.Cariler.AsNoTracking()
+            .Select(c => c.Kod)
+            .ToList()
+            .Select(kod => kod.StartsWith(onek + "-", StringComparison.Ordinal) && int.TryParse(kod[(onek.Length + 1)..], out var no) ? no : 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+        return $"{onek}-{sira:0000}";
     }
 
     public List<HareketListeSatiri> SonHareketler(int adet)

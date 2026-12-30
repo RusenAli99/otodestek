@@ -47,6 +47,7 @@ public class HareketControl : XtraUserControl, IGridKaynagi
         var cariSayfa = new XtraTabPage { Text = "Cariler" };
         islemSayfa.Controls.Add(IslemYerlesimi(out _kalemView, out _hareketView));
         cariSayfa.Controls.Add(CariYerlesimi(out _cariView));
+        _cariView.DoubleClick += (_, _) => CariDuzenle();
         _sekme.TabPages.AddRange(new[] { islemSayfa, cariSayfa });
         Controls.Add(_sekme);
         _kalemler.ListChanged += (_, _) => ToplamiYaz();
@@ -218,16 +219,12 @@ public class HareketControl : XtraUserControl, IGridKaynagi
         var kok = new PanelControl { Dock = DockStyle.Fill };
         var serit = new PanelControl { Dock = DockStyle.Top, Height = 46 };
         var yeni = new SimpleButton { Text = "Yeni cari", Location = new Point(12, 8), Width = 110 };
-        yeni.Click += (_, _) =>
-        {
-            using var form = new CariEkleForm(_cariler);
-            if (form.ShowDialog(FindForm()) == DialogResult.OK)
-            {
-                Yenile();
-                VeriDegisti?.Invoke(this, EventArgs.Empty);
-            }
-        };
-        serit.Controls.Add(yeni);
+        var duzenle = new SimpleButton { Text = "Düzenle", Location = new Point(130, 8), Width = 100 };
+        var sil = new SimpleButton { Text = "Sil", Location = new Point(238, 8), Width = 80 };
+        yeni.Click += (_, _) => CariFormunuAc(0);
+        duzenle.Click += (_, _) => CariDuzenle();
+        sil.Click += (_, _) => CariSil();
+        serit.Controls.AddRange(new Control[] { yeni, duzenle, sil });
         var grid = new GridControl { Dock = DockStyle.Fill };
         cariView = GridYardimcisi.Hazirla(grid);
         kok.Controls.Add(grid);
@@ -375,6 +372,59 @@ public class HareketControl : XtraUserControl, IGridKaynagi
             _kalemler.Clear();
             _aciklama.Text = string.Empty;
             Mesaj.Bilgi(FindForm(), "İşlem kaydedildi. Stok ve cari bakiyesi güncellendi.");
+            Yenile();
+            VeriDegisti?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            Mesaj.Hata(FindForm(), ex);
+        }
+    }
+
+    private void CariFormunuAc(int id)
+    {
+        try
+        {
+            using var form = new CariEkleForm(_cariler, id);
+            if (form.ShowDialog(FindForm()) == DialogResult.OK)
+            {
+                Yenile();
+                VeriDegisti?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (Exception ex)
+        {
+            Mesaj.Hata(FindForm(), ex);
+        }
+    }
+
+    private int? SeciliCariId()
+    {
+        if (_cariView.GetFocusedRow() is CariListeSatiri satir)
+            return satir.Id;
+
+        Mesaj.Uyari(FindForm(), "Önce listeden bir cari seçin.");
+        return null;
+    }
+
+    private void CariDuzenle()
+    {
+        if (SeciliCariId() is int id)
+            CariFormunuAc(id);
+    }
+
+    private void CariSil()
+    {
+        if (SeciliCariId() is not int id)
+            return;
+        if (_cariView.GetFocusedRow() is not CariListeSatiri satir)
+            return;
+        if (!Mesaj.Onay(FindForm(), satir.Unvan + " carisini silmek istiyor musunuz?"))
+            return;
+
+        try
+        {
+            _cariler.Sil(id);
             Yenile();
             VeriDegisti?.Invoke(this, EventArgs.Empty);
         }

@@ -113,14 +113,35 @@ public sealed class ModelSecim
     public int Id { get; set; }
     public int MarkaId { get; set; }
     public string MarkaAd { get; set; } = string.Empty;
+    public string ModelAdi { get; set; } = string.Empty;
     public string KasaTipi { get; set; } = string.Empty;
     public string Gorunen { get; set; } = string.Empty;
     public string MotorKodu { get; set; } = string.Empty;
+    public int YilBaslangic { get; set; }
+    public int YilBitis { get; set; }
 }
 
 public sealed class CariKayitIstegi
 {
+    public int Id { get; init; }
     public string CariTipi { get; init; } = "Musteri";
+    public string Unvan { get; init; } = string.Empty;
+    public string? Telefon { get; init; }
+    public string? Eposta { get; init; }
+    public string? Adres { get; init; }
+    public string? TcVergiNo { get; init; }
+    public string? MusteriSinifi { get; init; }
+    public string? YetkiliKisi { get; init; }
+    public string? Uzmanlik { get; init; }
+    public string? VergiDairesi { get; init; }
+    public int VadeGunu { get; init; }
+}
+
+public sealed class CariDetay
+{
+    public int Id { get; init; }
+    public string CariTipi { get; init; } = "Musteri";
+    public string Kod { get; init; } = string.Empty;
     public string Unvan { get; init; } = string.Empty;
     public string? Telefon { get; init; }
     public string? Eposta { get; init; }
