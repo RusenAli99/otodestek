@@ -8,7 +8,7 @@ Nesne Tabanlı Programlama dönem projesi. Oto yedek parça dükkânı için sto
 - DevExpress WinForms (GridControl, LayoutControl, LookUpEdit, TextEdit, SpinEdit, XtraMessageBox, Excel/PDF aktarım)
 - SQL Server LocalDB
 - Entity Framework Core
-- İsteğe bağlı OpenAI uyumlu sohbet API'si; anahtar yoksa kural tabanlı yedek mod
+- Yerel yapay zeka: Ollama (`llama3`). Ollama kapalıysa kural tabanlı yedek mod; isteğe bağlı OpenAI uyumlu bulut API'si
 
 Microsoft Access kullanılmaz.
 
@@ -37,8 +37,9 @@ Microsoft Access kullanılmaz.
   },
   "Ai": {
     "ApiKey": "",
-    "Endpoint": "",
-    "Model": "gpt-4o-mini"
+    "Endpoint": "http://127.0.0.1:11434",
+    "Model": "llama3:latest",
+    "Saglayici": "Ollama"
   }
 }
 ```
@@ -49,19 +50,27 @@ Windows kimlik doğrulamalı bu LocalDB cümlesinde parola yoktur. Başka bir su
 
 ## Yapay zeka ayarı
 
-Anahtar boşsa uygulama çökmez; veritabanındaki kayıtlara göre kural tabanlı yanıt üretir. Bulut servisi için:
+Uygulama önce bu bilgisayardaki Ollama'ya bağlanır. Ollama çalışıyor ve model yüklüyse yanıt yerel modelden gelir; API anahtarı gerekmez.
+
+1. Ollama'yı kurun ve çalıştırın.
+2. Modeli indirin: `ollama pull llama3`
+3. Uygulamayı açın. Yapay zeka ekranında mod `Ollama` görünür.
+
+Ollama kapalıysa veya model yoksa uygulama çökmez; veritabanındaki kayıtlara göre kural tabanlı yanıt üretir. Bulut servisi kullanılacaksa `Ai:Saglayici` değerini boş bırakıp şunları verin:
 
 - `ARACPARCACI_AI_API_KEY`
 - `ARACPARCACI_AI_ENDPOINT` (örnek: `https://api.openai.com/v1`)
 - `ARACPARCACI_AI_MODEL` (boşsa `gpt-4o-mini`)
+
+Yerel model için ortam değişkenleri: `ARACPARCACI_AI_PROVIDER=Ollama`, `ARACPARCACI_AI_ENDPOINT=http://127.0.0.1:11434`, `ARACPARCACI_AI_MODEL=llama3:latest`. `llama3.2` de kullanılabilir.
 
 Servis cevap vermezse yine kural tabanlı metne dönülür. Sorgu ve yanıt `AiKayitlari` tablosuna yazılır.
 
 ## Ekranlar
 
 1. **Gösterge paneli:** parça çeşidi, stok, kritik adet, maliyet ve cari özeti. Kritik satırlar GridView `RowStyle` ile kırmızı çizilir.
-2. **Parça kataloğu:** ekle, güncelle, sil, marka/model/motor filtresi ve araç uyumu.
-3. **Alış / satış / iade:** cari seçimi, kalem, yetersiz stok uyarısı, stok ve bakiye güncellemesi. Cariler sekmesinden yeni cari eklenebilir.
+2. **Parça kataloğu:** ekle, güncelle, sil, marka/model/motor filtresi ve araç uyumu. **Marka / model** ile marka ve model eklenir, adı düzeltilir veya silinir. Modeli olan marka silinmez; model silinince o modele bağlı parça uyumları da kalkar.
+3. **Alış / satış / iade:** cari seçimi, kalem, yetersiz stok uyarısı, stok ve bakiye güncellemesi. Cariler sekmesinden cari eklenir, düzenlenir ve hareketi yoksa silinir.
 4. **Yapay zeka:** doğal dille parça arama, teklif metni, kritik stok yorumu.
 5. **Araçtan seç:** marka ve modele göre değişen iskelet üzerinden parça seçimi.
 6. Sol menüdeki **Excel** ve **PDF** düğmeleri açık ekranın tablosunu dışa aktarır.

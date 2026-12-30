@@ -1,10 +1,10 @@
 # OtoDestek — Yazılı Rapor Taslağı
 
-Kapak bilgilerini, ekran görüntülerini ve kendi cümlelerinizi ekleyin. Kod üretiminde yapay zeka aracından yararlanıldıysa bunu “Sonuç” bölümünde kısaca yazın; föy bunu istiyor.
+Öğrenci numarasını kapakta tamamlayın. Kod üretiminde yapay zeka aracından yararlanıldığı Sonuç bölümünde yazılıdır.
 
 ## 1. Kapak
 
-- Ad soyad: [Ad Soyad]
+- Ad soyad: Ruşen Ali Durmaz
 - Numara: [Öğrenci numarası]
 - Ders: Nesne Tabanlı Programlama
 - Proje: OtoDestek
@@ -18,7 +18,7 @@ Uygulama, bir oto yedek parça dükkânının parça kartlarını, araç uyumunu
 - Visual Studio, C#, .NET 8, Windows Forms
 - DevExpress WinForms (grid, layout, lookup, metin kutuları, ileti kutusu, Excel ve PDF aktarımı)
 - SQL Server LocalDB ve Entity Framework Core
-- Yapay zeka: OpenAI uyumlu HTTP API; anahtar veya bağlantı yoksa veritabanına dayalı kural motoru
+- Yapay zeka: yerel Ollama modeli (`llama3`); Ollama kapalıysa veritabanına dayalı kural motoru, isteğe bağlı OpenAI uyumlu bulut API'si
 
 Access kullanılmadı. Bağlantı dizesi ve API anahtarı kodun içine yazılmadı; `appsettings.Local.json` veya ortam değişkeninden okunur. Bu dosya `.gitignore` ile repodan çıkar.
 
@@ -79,25 +79,32 @@ classDiagram
 
 ## 6. Ekranlar
 
-Buraya çalışan programdan alınmış görüntüler konacak.
+Aşağıdaki görüntüler çalışan OtoDestek programından alındı.
 
-1. Gösterge paneli ve kırmızı kritik stok satırları
-2. Parça kataloğu, filtre ve araç uyumu
-3. Satış kalemleri ve yetersiz stok uyarısı
-4. Yapay zeka araması ve `AiKayitlari` listesi
-5. Excel veya PDF çıktısı
+1. Gösterge paneli ve kırmızı kritik stok satırları  
+   ![Gösterge paneli](ekranlar/01-gosterge.png)
+2. Araçtan seç ekranı  
+   ![Araçtan seç](ekranlar/02-aractan-sec.png)
+3. Parça kataloğu, filtre ve araç uyumu  
+   ![Katalog](ekranlar/03-katalog.png)
+4. Marka ve model düzenleme  
+   ![Marka ve model](ekranlar/04-marka-model.png)
+5. Alış / satış ve cari işlemleri  
+   ![Alış satış](ekranlar/05-alis-satis.png)
+6. Yapay zeka araması ve son sorgu listesi  
+   ![Yapay zeka](ekranlar/06-yapay-zeka.png)
 
 ## 7. Karşılaşılan zorluklar
 
 - DevExpress deneme lisansı derlemede DX1000/DX1001 uyarısı verebiliyor. Lisans dosyası kullanıcı klasörüne konmadan filigran çıkabiliyor.
 - Parça türleri aynı tabloda durduğu için türe özel sütunlar boş kalabiliyor; kayıt sırasında yalnız ilgili sınıfın alanları dolduruluyor.
-- Yapay zeka servisi her bilgisayarda açık olmadığı için yanıt üretimi veritabanı kurallarına düşüyor. Demo bu modda da çalışıyor.
+- Yerel Ollama kapalıysa yanıt üretimi veritabanı kurallarına düşüyor. Demo her iki modda da çalışıyor.
 
 ## 8. Sonuç ve kaynaklar
 
 Uygulama CRUD, ilişkili tablolar, DevExpress arayüz, doğrulama ve üç yapay zeka senaryosunu karşılar.
 
-- GitHub: [depo bağlantısı]
+- GitHub: https://github.com/RusenAli99/otodestek
 - DevExpress: https://www.devexpress.com/products/try
 - Entity Framework Core: https://learn.microsoft.com/ef/core
-- Kod desteği: [kullanıldıysa aracın adı ve ne için kullanıldığı]
+- Kod desteği: Cursor içindeki Grok modeli; katmanlı kod, ekran düzeni, Ollama bağlantısı ve bu rapor taslağının hazırlanmasında kullanıldı. Program yerelde derlenip çalıştırılarak kontrol edildi.
