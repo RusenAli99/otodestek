@@ -97,26 +97,40 @@ public class ParcaKatalogControl : XtraUserControl, IGridKaynagi
 
     private Control FiltreSeridi()
     {
-        var panel = new PanelControl { Dock = DockStyle.Top, Height = 74 };
+        var panel = new PanelControl { Dock = DockStyle.Top, Height = 78 };
         Yardimcilar.Gorunum.Yuzey(panel);
-        _marka.Location = new Point(12, 28);
-        _marka.Width = 170;
-        _model.Location = new Point(190, 28);
-        _model.Width = 280;
-        _motor.Location = new Point(478, 28);
-        _motor.Width = 140;
-        _arama.Location = new Point(626, 28);
-        _arama.Width = 180;
-        var ara = new SimpleButton { Text = "Uyumlu parçalar", Location = new Point(816, 26), Width = 130, Height = 28 };
-        var temizle = new SimpleButton { Text = "Tümü", Location = new Point(954, 26), Width = 80, Height = 28 };
-        panel.Controls.AddRange(new Control[]
+        var satir = new TableLayoutPanel
         {
-            Etiket("Marka", 12, 8), _marka,
-            Etiket("Model", 190, 8), _model,
-            Etiket("Motor", 478, 8), _motor,
-            Etiket("Kod / ad / OEM", 626, 8), _arama,
-            ara, temizle
-        });
+            Dock = DockStyle.Fill,
+            ColumnCount = 6,
+            RowCount = 2,
+            Padding = new System.Windows.Forms.Padding(8, 6, 8, 6)
+        };
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16));
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+        satir.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
+        satir.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _marka.Dock = DockStyle.Fill;
+        _model.Dock = DockStyle.Fill;
+        _motor.Dock = DockStyle.Fill;
+        _arama.Dock = DockStyle.Fill;
+        var ara = new SimpleButton { Text = "Uyumlu parçalar", Dock = DockStyle.Fill };
+        var temizle = new SimpleButton { Text = "Tümü", Dock = DockStyle.Fill };
+        satir.Controls.Add(FiltreEtiketi("Marka"), 0, 0);
+        satir.Controls.Add(FiltreEtiketi("Model"), 1, 0);
+        satir.Controls.Add(FiltreEtiketi("Motor"), 2, 0);
+        satir.Controls.Add(FiltreEtiketi("Kod / ad / OEM"), 3, 0);
+        satir.Controls.Add(_marka, 0, 1);
+        satir.Controls.Add(_model, 1, 1);
+        satir.Controls.Add(_motor, 2, 1);
+        satir.Controls.Add(_arama, 3, 1);
+        satir.Controls.Add(ara, 4, 1);
+        satir.Controls.Add(temizle, 5, 1);
+        panel.Controls.Add(satir);
         _marka.EditValueChanged += (_, _) =>
         {
             if (!_dolduruluyor)
@@ -170,10 +184,18 @@ public class ParcaKatalogControl : XtraUserControl, IGridKaynagi
         var kaydet = new SimpleButton { Text = "Kaydet", Location = new Point(8, 6), Width = 90 };
         var yeni = new SimpleButton { Text = "Yeni", Location = new Point(104, 6), Width = 80 };
         var sil = new SimpleButton { Text = "Sil", Location = new Point(190, 6), Width = 80 };
+        var aracEkle = new SimpleButton { Text = "Marka / model", Location = new Point(278, 6), Width = 130 };
         kaydet.Click += (_, _) => Kaydet();
         yeni.Click += (_, _) => FormuTemizle();
         sil.Click += (_, _) => Sil();
-        dugmeler.Controls.AddRange(new Control[] { kaydet, yeni, sil });
+        aracEkle.Click += (_, _) =>
+        {
+            using var form = new AracEkleForm(_servis);
+            form.ShowDialog(FindForm());
+            Yenile();
+            VeriDegisti?.Invoke(this, EventArgs.Empty);
+        };
+        dugmeler.Controls.AddRange(new Control[] { kaydet, yeni, sil, aracEkle });
 
         var sol = new PanelControl { Dock = DockStyle.Left, Width = 760 };
         sol.Controls.Add(duzen);
@@ -526,6 +548,9 @@ public class ParcaKatalogControl : XtraUserControl, IGridKaynagi
 
     private static LabelControl Etiket(string yazi, int x, int y) =>
         new() { Text = yazi, Location = new Point(x, y) };
+
+    private static LabelControl FiltreEtiketi(string yazi) =>
+        new() { Text = yazi, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
 
     private static SpinEdit ParaKutusu()
     {

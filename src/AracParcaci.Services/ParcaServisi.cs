@@ -209,10 +209,108 @@ public class ParcaServisi : HizmetTabani, IParcaServisi
                     Id = m.Id,
                     MarkaId = m.MarkaId,
                     MarkaAd = m.Marka?.Ad ?? string.Empty,
+                    ModelAdi = m.ModelAdi,
                     KasaTipi = m.KasaTipi,
                     MotorKodu = m.MotorKodu,
+                    YilBaslangic = m.YilBaslangic,
+                    YilBitis = m.YilBitis,
                     Gorunen = $"{m.Marka?.Ad} {m.ModelAdi} / {m.MotorKodu} ({m.YilBaslangic}-{m.YilBitis})"
                 }).ToList();
+        });
+    }
+
+    public void MarkaEkle(string ad)
+    {
+        Calistir(db =>
+        {
+            var marka = new Marka { Ad = ad };
+            if (db.Markalar.Any(m => m.Ad == marka.Ad))
+                throw new DomainException("Bu marka zaten kayıtlı.");
+
+            db.Markalar.Add(marka);
+            db.SaveChanges();
+        });
+    }
+
+    public void MarkaGuncelle(int id, string ad)
+    {
+        Calistir(db =>
+        {
+            var marka = db.Markalar.FirstOrDefault(m => m.Id == id)
+                ?? throw new DomainException("Marka bulunamadı.");
+            marka.Ad = ad;
+            if (db.Markalar.Any(m => m.Id != id && m.Ad == marka.Ad))
+                throw new DomainException("Bu marka zaten kayıtlı.");
+
+            db.SaveChanges();
+        });
+    }
+
+    public void MarkaSil(int id)
+    {
+        Calistir(db =>
+        {
+            var marka = db.Markalar.FirstOrDefault(m => m.Id == id)
+                ?? throw new DomainException("Marka bulunamadı.");
+            if (db.AracModelleri.Any(m => m.MarkaId == id))
+                throw new DomainException("Bu markaya bağlı model olduğu için silinemez. Önce modelleri silin.");
+
+            db.Markalar.Remove(marka);
+            db.SaveChanges();
+        });
+    }
+
+    public void ModelEkle(int markaId, string modelAdi, string kasaTipi, string motorKodu, int yilBaslangic, int yilBitis)
+    {
+        Calistir(db =>
+        {
+            var marka = db.Markalar.FirstOrDefault(m => m.Id == markaId)
+                ?? throw new DomainException("Model eklemek için bir marka seçin.");
+            var model = new AracModel
+            {
+                Marka = marka,
+                ModelAdi = modelAdi,
+                KasaTipi = kasaTipi,
+                MotorKodu = motorKodu
+            };
+            model.YillariAyarla(yilBaslangic, yilBitis);
+            if (db.AracModelleri.Any(m => m.MarkaId == markaId && m.ModelAdi == model.ModelAdi && m.MotorKodu == model.MotorKodu))
+                throw new DomainException("Bu markada aynı model ve motor zaten kayıtlı.");
+
+            db.AracModelleri.Add(model);
+            db.SaveChanges();
+        });
+    }
+
+    public void ModelGuncelle(int id, int markaId, string modelAdi, string kasaTipi, string motorKodu, int yilBaslangic, int yilBitis)
+    {
+        Calistir(db =>
+        {
+            var model = db.AracModelleri.FirstOrDefault(m => m.Id == id)
+                ?? throw new DomainException("Model bulunamadı.");
+            if (!db.Markalar.Any(m => m.Id == markaId))
+                throw new DomainException("Model için bir marka seçin.");
+
+            model.MarkaId = markaId;
+            model.ModelAdi = modelAdi;
+            model.KasaTipi = kasaTipi;
+            model.MotorKodu = motorKodu;
+            model.YillariAyarla(yilBaslangic, yilBitis);
+            if (db.AracModelleri.Any(m => m.Id != id && m.MarkaId == markaId && m.ModelAdi == model.ModelAdi && m.MotorKodu == model.MotorKodu))
+                throw new DomainException("Bu markada aynı model ve motor zaten kayıtlı.");
+
+            db.SaveChanges();
+        });
+    }
+
+    public void ModelSil(int id)
+    {
+        Calistir(db =>
+        {
+            var model = db.AracModelleri.FirstOrDefault(m => m.Id == id)
+                ?? throw new DomainException("Model bulunamadı.");
+            db.AracModelleri.Remove(model);
+            db.SaveChanges();
         });
     }
 

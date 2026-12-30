@@ -176,10 +176,24 @@ public class AracSecimControl : XtraUserControl, IGridKaynagi
     {
         try
         {
-            if (_kartlar.Count == 0)
-                MarkaSeridiniKur();
-            else if (_modelId > 0)
-                ParcalariGetir();
+            var oncekiMarka = _markaId;
+            var oncekiModel = _modelId;
+            MarkaSeridiniKur();
+            if (oncekiMarka <= 0)
+                return;
+
+            var marka = _servis.MarkalariGetir().FirstOrDefault(m => m.Id == oncekiMarka);
+            if (marka == null)
+                return;
+
+            MarkaSec(marka.Id, marka.Ad);
+            if (oncekiModel > 0 && _modeller.Any(m => m.Id == oncekiModel))
+            {
+                _dolduruluyor = true;
+                _model.EditValue = oncekiModel;
+                _dolduruluyor = false;
+                ModeliUygula();
+            }
         }
         catch (Exception ex)
         {
